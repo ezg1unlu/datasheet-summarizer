@@ -1,0 +1,14 @@
+{
+  "name": "datasheet-summarizer",
+  "version": "1.0.0",
+  "description": "Rule-based datasheet summarizer that runs in the browser",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "fixtures": "python3 tests/make_fixtures.py"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38"
+  },
+  "type": "module"
+}
