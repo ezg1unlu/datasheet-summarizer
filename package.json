@@ -1,9 +1,10 @@
 {
   "name": "datasheet-summarizer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Rule-based datasheet summarizer that runs in the browser",
   "scripts": {
     "test": "node tests/run.mjs",
+    "test:real": "node tests/real.mjs",
     "fixtures": "python3 tests/make_fixtures.py"
   },
   "license": "MIT",

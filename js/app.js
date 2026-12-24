@@ -1,6 +1,6 @@
-import { pdfToLines } from './textlayer.js';
+import { readPdf } from './textlayer.js';
 import { summarize } from './extract.js';
-import { renderSummary, toMarkdown } from './render.js';
+import { renderSummary, renderPins, toMarkdown } from './render.js';
 
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build';
 let pdfjsPromise;
@@ -32,9 +32,9 @@ async function handle(bytes, fileName) {
     if (state.pdfUrl) URL.revokeObjectURL(state.pdfUrl);
     state.pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     // pdf.js may transfer the buffer to its worker, so give it a copy
-    const { lines, pageCount } = await pdfToLines(pdfjs, bytes.slice(0), (d, t) => setProgress(d, t, `Reading page ${d} of ${t}…`));
+    const { lines, ...meta } = await readPdf(pdfjs, bytes.slice(0), (d, t) => setProgress(d, t, `Reading page ${d} of ${t}…`));
     state.lines = lines;
-    state.summary = summarize(lines, { pageCount, fileName });
+    state.summary = summarize(lines, { ...meta, fileName });
     $('summary').innerHTML = renderSummary(state.summary);
     document.title = `${state.summary.part?.value || fileName} · Datasheet Summarizer`;
     show($('intro'), false);
@@ -84,6 +84,13 @@ $('again').addEventListener('click', () => {
   show($('intro'), true);
   $('file').value = '';
   document.title = 'Datasheet Summarizer';
+});
+
+// ---- package picker: exports follow the chosen package
+$('summary').addEventListener('change', (e) => {
+  if (e.target.id !== 'pkg') return;
+  state.summary.pinPackage = e.target.value || null;
+  $('pinout').innerHTML = renderPins(state.summary, e.target.value);
 });
 
 // ---- page links open the original PDF at that page

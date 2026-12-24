@@ -4,14 +4,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const pageLink = (p) => (p ? `<a class="pg" href="#" data-page="${p}" title="Open page ${p} of the PDF">p.${p}</a>` : '');
 
-/** Splits a row's values into min / typ / max columns. */
-export function columns(row, kind) {
-  const v = row.values;
-  if (v.length === 1) return kind === 'absMax' ? ['', '', v[0]] : ['', v[0], ''];
-  if (v.length === 2) return [v[0], '', v[1]];
-  return v.slice(-3);
-}
-
 function fact(label, item, extra = '') {
   const value = item?.value;
   return `<div class="fact${value ? '' : ' missing'}">
@@ -21,19 +13,19 @@ function fact(label, item, extra = '') {
   </div>`;
 }
 
-function specTable(title, rows, kind, hint) {
+function specTable(title, rows, hint) {
   if (!rows.length) return '';
   // drop the Typ column when no row has a typical value (common in abs-max tables)
-  const hasTyp = rows.some((r) => columns(r, kind)[1] !== '');
+  const hasTyp = rows.some((r) => r.typ !== '');
   const typ = (x) => (hasTyp ? x : '');
   return `<section class="block">
     <h3>${esc(title)}</h3>
     ${hint ? `<p class="hint">${esc(hint)}</p>` : ''}
-    <div class="table-wrap"><table>
+    <div class="table-wrap"><table class="limits">
       <thead><tr><th>Parameter</th><th class="n">Min</th>${typ('<th class="n">Typ</th>')}<th class="n">Max</th><th>Unit</th><th></th></tr></thead>
       <tbody>${rows.map((r) => {
-        const [mn, ty, mx] = columns(r, kind);
-        return `<tr><td>${esc(r.label)}</td><td class="n">${esc(mn)}</td>${typ(`<td class="n">${esc(ty)}</td>`)}<td class="n">${esc(mx)}</td><td>${esc(r.unit)}</td><td>${pageLink(r.page)}</td></tr>`;
+        const name = `${r.symbol ? `<b class="sym">${esc(r.symbol)}</b> ` : ''}${esc(r.label)}${r.conditions ? `<div class="cond">${esc(r.conditions)}</div>` : ''}`;
+        return `<tr><td>${name}</td><td class="n">${esc(r.min)}</td>${typ(`<td class="n">${esc(r.typ)}</td>`)}<td class="n">${esc(r.max)}</td><td>${esc(r.unit)}</td><td>${pageLink(r.page)}</td></tr>`;
       }).join('')}</tbody>
     </table></div>
   </section>`;
@@ -46,7 +38,7 @@ export function renderSummary(s) {
       so it needs a PDF with selectable text. Try the manufacturer's original download.</p></div>`;
   }
   const chips = (list) => list.length
-    ? list.map((x) => `<span class="chip" title="${esc(x.count)} mentions">${esc(x.value)}</span>`).join('')
+    ? list.map((x) => `<span class="chip" title="${esc(x.count)} mention${x.count === 1 ? '' : 's'}">${esc(x.value)}</span>`).join('')
     : '<span class="muted">not found</span>';
 
   const head = `<header class="sum-head">
@@ -64,7 +56,7 @@ export function renderSummary(s) {
 
   const facts = `<section class="facts">
     ${fact('Supply voltage', s.supply, s.supply?.source ? `<div class="src">${esc(s.supply.source)}</div>` : '')}
-    ${fact('Operating temperature', s.temperature)}
+    ${fact('Operating temperature', s.temperature, s.temperature?.source ? `<div class="src">${esc(s.temperature.source)}</div>` : '')}
     ${fact('Storage temperature', s.storageTemperature)}
     ${s.i2cAddress ? fact('I2C address', s.i2cAddress) : ''}
     <div class="fact wide"><div class="fact-label">Interfaces</div><div class="chips">${chips(s.protocols)}</div></div>
@@ -79,17 +71,37 @@ export function renderSummary(s) {
   const freqs = s.frequencies.length ? `<section class="block"><h3>Speed / frequency mentions</h3>
     <ul class="plain">${s.frequencies.map((f) => `<li><b>${esc(f.value)}</b> <span class="muted">${esc(f.source)}</span> ${pageLink(f.page)}</li>`).join('')}</ul></section>` : '';
 
-  const pins = s.pins.length ? `<section class="block"><h3>Pinout <span class="muted">(${s.pins.length} pins)</span> ${pageLink(s.pins[0].page)}</h3>
-    <div class="table-wrap"><table class="pins">
-      <thead><tr><th class="n">Pin</th><th>Name</th><th>Type</th><th>Description</th></tr></thead>
-      <tbody>${s.pins.map((p) => `<tr><td class="n">${esc(p.number)}</td><td class="pin-name ${pinClass(p)}">${esc(p.name)}</td><td>${esc(p.type)}</td><td>${esc(p.description)}</td></tr>`).join('')}</tbody>
-    </table></div></section>` : '<section class="block"><h3>Pinout</h3><p class="muted">No pin table recognised. Use search below (try "pin").</p></section>';
+  const pins = `<section class="block" id="pinout">${renderPins(s, s.pinPackage || '')}</section>`;
 
   return head + facts + desc +
     `<div class="cols"><div>${feats}${freqs}</div><div>${pins}</div></div>` +
-    specTable('Absolute maximum ratings', s.absoluteMax, 'absMax', 'Stress limits. Exceeding these can damage the part; do not design to them.') +
-    specTable('Recommended operating conditions', s.recommended, 'recOp', 'Design to these.') +
+    specTable('Absolute maximum ratings', s.absoluteMax, 'Stress limits. Exceeding these can damage the part; do not design to them.') +
+    specTable('Recommended operating conditions', s.recommended, 'Design to these.') +
     `<p class="disclaimer">Extracted automatically with text rules, not read by a human. Check every value against the datasheet before you rely on it (click the p.N links).</p>`;
+}
+
+/** Pins of one package, in pin order; with no package chosen, every pin as listed. */
+export function pinsOf(s, pkg) {
+  if (!pkg) return s.pins;
+  const key = (t) => { const m = t.match(/^([A-Z]*)(\d+)/); return m ? [m[1], Number(m[2])] : ['~', 0]; };
+  return s.pins.filter((p) => p.numbers?.[pkg]).map((p) => ({ ...p, number: p.numbers[pkg] }))
+    .sort((a, b) => { const [x, n] = key(a.number); const [y, m] = key(b.number); return x < y ? -1 : x > y ? 1 : n - m; });
+}
+
+export function renderPins(s, pkg) {
+  if (!s.pins.length) return '<h3>Pinout</h3><p class="muted">No pin table found. This datasheet may only show the pinout as a drawing; search below (try "pin").</p>';
+  const list = pinsOf(s, pkg);
+  const all = !pkg && s.pinPackages?.length;
+  const count = pkg || !all ? new Set(list.flatMap((p) => p.number.split(/[,\s/]+/)).filter(Boolean)).size : 0;
+  const pick = s.pinPackages?.length ? `<label class="pick">Package <select id="pkg"><option value="">All packages</option>${s.pinPackages.map((l) => `<option value="${esc(l)}"${l === pkg ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : '';
+  const gaps = all ? [] : s.pinGaps?.[pkg] || [];
+  const warn = gaps.length ? `<p class="warn">Pin ${gaps.slice(0, 12).map(esc).join(', ')}${gaps.length > 12 ? ' and others' : ''} not found in the pin table. Check the datasheet for ${gaps.length > 1 ? 'these' : 'it'}.</p>` : '';
+  const nums = all ? s.pinPackages : ['Pin'];
+  return `<h3>Pinout ${count ? `<span class="muted">(${count} pins)</span>` : ''} ${pageLink(s.pins[0].page)}</h3>${pick}${warn}
+    <div class="table-wrap"><table class="pins">
+      <thead><tr>${nums.map((n) => `<th class="n">${esc(n)}</th>`).join('')}<th>Name</th><th>Type</th><th>Description</th></tr></thead>
+      <tbody>${list.map((p) => `<tr>${(all ? nums.map((n) => p.numbers[n] || '–') : [p.number]).map((n) => `<td class="n">${esc(n)}</td>`).join('')}<td class="pin-name ${pinClass(p)}">${esc(p.name)}</td><td class="type">${esc(p.type)}</td><td class="desc">${esc(p.description)}</td></tr>`).join('')}</tbody>
+    </table></div>`;
 }
 
 /** Colour-codes pins by role, the way people mark up a pinout by hand. */
@@ -123,13 +135,16 @@ export function toMarkdown(s) {
   }
   const cell = (x) => String(x ?? '').replace(/\|/g, '\\|');
   if (s.pins.length) {
-    out.push('', '## Pinout', '', '| Pin | Name | Type | Description |', '|---|---|---|---|');
-    s.pins.forEach((p) => out.push(`| ${cell(p.number)} | ${cell(p.name)} | ${cell(p.type)} | ${cell(p.description)} |`));
+    const pkg = s.pinPackage || '';
+    out.push('', `## Pinout${pkg ? ` (${pkg})` : ''}`, '');
+    const many = !pkg && s.pinPackages?.length ? s.pinPackages : null;
+    out.push(`| ${(many || ['Pin']).map(cell).join(' | ')} | Name | Type | Description |`, `|${'---|'.repeat((many || [1]).length + 3)}`);
+    pinsOf(s, pkg).forEach((p) => out.push(`| ${(many ? many.map((m) => p.numbers[m] || '-') : [p.number]).map(cell).join(' | ')} | ${cell(p.name)} | ${cell(p.type)} | ${cell(p.description)} |`));
   }
-  for (const [title, rows, kind] of [['Absolute maximum ratings', s.absoluteMax, 'absMax'], ['Recommended operating conditions', s.recommended, 'recOp']]) {
+  for (const [title, rows] of [['Absolute maximum ratings', s.absoluteMax], ['Recommended operating conditions', s.recommended]]) {
     if (!rows.length) continue;
     out.push('', `## ${title}`, '', '| Parameter | Min | Typ | Max | Unit |', '|---|---|---|---|---|');
-    rows.forEach((r) => out.push(`| ${[r.label, ...columns(r, kind), r.unit].map(cell).join(' | ')} |`));
+    rows.forEach((r) => out.push(`| ${[[r.symbol, r.label, r.conditions && `(${r.conditions})`].filter(Boolean).join(' '), r.min, r.typ, r.max, r.unit].map(cell).join(' | ')} |`));
   }
   out.push('', '---', '_Generated by datasheet-summarizer. Values were extracted automatically; verify them against the datasheet._');
   return out.join('\n');

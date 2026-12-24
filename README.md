@@ -19,9 +19,9 @@ A typical IC datasheet is 30–200 pages, but when you are wiring a part onto a 
 | Part number, title | Largest text on page 1 plus how often each part-number-shaped token repeats (running headers) |
 | Supply voltage | *Recommended Operating Conditions* rows labelled supply / VCC / VDD; falls back to phrases like "2.7 V to 5.5 V supply" |
 | Operating / storage temperature | Recommended-conditions and absolute-maximum rows; falls back to "-40 °C to 125 °C" style ranges |
-| Absolute maximum ratings | Table rows under the heading, parsed **backwards from the unit** so conditions in the middle of a row stay in the label. Handles `VCC + 0.3`, dot leaders and `≥ 4 kV` |
-| Recommended operating conditions | Same row parser, min / typ / max columns |
-| Pinout | *Pin Configuration / Pin Functions* tables in both layouts: `1 TXD I …` and `TXD 1 I …`, including one column per package (`18 / 20`) |
+| Absolute maximum ratings | Real table cells, rebuilt from the lines drawn on the page: symbol, parameter, conditions, min / typ / max, unit. Handles merged cells, `VCC + 0.3`, and dot-leader lists without a table |
+| Recommended operating conditions | Same table reader. When two parts share a table side by side, the block of the opened part is used |
+| Pinout | Pin tables of any column order, across pages, with one number column per package and a **package picker**. Missing pin numbers are reported instead of hidden |
 | Interfaces | Counts of I2C, SPI, UART, CAN, CAN FD, LIN, USB, I2S, SWD and others; front-page mentions rank first |
 | Packages | `SOIC-8`, `LQFP64`, `20-Lead TSSOP`, `18-pin PDIP/SOIC` … |
 | I2C address, speed figures | "slave address 0x76", "up to 3.4 MHz" |
@@ -32,21 +32,22 @@ Plus a full-text search over the datasheet, and export to Markdown, JSON or a pr
 ## How it works
 
 ```
-PDF ──pdf.js──▶ text items with x/y/font size
-          │
-          ▼  js/textlayer.js
-     lines + table cells (grouped by baseline, split on wide gaps)
-          │
-          ▼  js/extract.js
-     sections (headings, TOC hits rejected by scoring) ─▶ rules per field
-          │
-          ▼  js/render.js
-     HTML summary · Markdown · JSON
+PDF ──pdf.js──▶ text items (x, y, size)  +  drawn lines and rectangles
+          │                                   │
+          ▼  js/textlayer.js                  ▼  js/tables.js
+     text lines, page columns            table cells (merged cells, rotated headers)
+          │                                   │
+          └──────────────┬────────────────────┘
+                         ▼  js/sections.js: which chapter is this table in?
+              js/specs.js (ratings) · js/pins.js (pinout) · js/extract.js (the rest)
+                         ▼  js/render.js
+              HTML summary · Markdown · JSON
 ```
 
-- **Sections.** A heading such as *Absolute Maximum Ratings* can appear several times (table of contents, the real table, a "continued" table). Every occurrence is parsed and the one that yields the most valid rows wins, which discards table-of-contents hits without special cases.
-- **Row parsing.** Datasheet rows look like `Logic input voltage  VLOGIC  -0.3  VIO + 0.3  V`. The parser finds the unit at the end, then walks left collecting numbers, separators (`to`, `~`, `-`) and relative limits (`VIO + 0.3`) until it reaches text. Whatever is left is the label.
-- **Headings vs. table rows.** `1 GND Supply Ground` looks like a numbered heading. Numbered headings are only accepted when their font is larger than the body text.
+- **Tables are read as tables.** Vertical rules give the column borders, horizontal rules give the rows *per column*. A merged cell is simply a cell no rule crosses, so a unit written once for four rows reaches all four. Where a border is missing, text alignment decides.
+- **Lost minus signs.** Some PDFs carry a dash glyph that pdf.js drops, turning -40 into 40. The drawing commands still show the gap, and the sign is put back.
+- **Sections.** Each table is assigned to the heading and caption above it, so electrical characteristics are not mistaken for absolute maximum ratings.
+- **Wrong is worse than missing.** Results that do not look like names, numbers or complete tables are dropped and shown as "not found".
 
 ## Run it
 
@@ -69,6 +70,8 @@ npm test
 
 `tests/make_fixtures.py` builds three **fictional** datasheets (a TI-style CAN transceiver, a Microchip-style CAN controller and a sensor with an I2C address) that copy common vendor layouts without redistributing anyone's real document. `tests/run.mjs` runs the full pipeline on them and checks the extracted values. CI runs the tests on every push.
 
+`npm run test:real` checks 29 real datasheets (TI, ST, Microchip, Bosch, Espressif) against values from their printed tables. The PDFs belong to their manufacturers and are not in this repository; the script downloads them from the official sites on first use.
+
 To see what the extractor makes of a real datasheet:
 
 ```bash
@@ -78,12 +81,12 @@ node tests/run.mjs --dump path/to/datasheet.pdf
 ## Limitations
 
 - Needs a PDF with a text layer; scanned datasheets are detected and reported, not OCR'd.
-- Rules are tuned on common layouts (TI, ST, Microchip, Bosch-style). Unusual layouts can produce gaps or wrong rows, which is why every value carries a page link. **Always verify before you design with a value.**
-- Large MCU pin tables (100+ pins across many packages) are truncated at 120 rows.
+- Tested on layouts from TI, ST, Microchip, Bosch and Espressif. Other layouts can produce gaps or wrong rows, which is why every value carries a page link. **Always verify before you design with a value.**
+- Pinouts that exist only as a drawing (no table) are not read.
 
 ## Roadmap
 
-- [ ] Test against a larger set of real datasheets and record accuracy per field
+- [x] Test against real datasheets
 - [ ] Pinout diagram drawn from the pin table
 - [ ] Side-by-side comparison of two parts
 - [ ] Electrical characteristics table

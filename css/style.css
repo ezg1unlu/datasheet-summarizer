@@ -87,7 +87,7 @@ main { max-width: 1100px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(
 .fact { background: var(--sheet); padding: 14px 16px; flex: 1 1 200px; }
 .fact.wide { flex: 2 1 320px; }
 .fact-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
-.fact-value { font: 600 18px var(--mono); }
+.fact-value { font: 600 17px var(--mono); }
 .fact.missing .fact-value { font-weight: 400; font-size: 14px; color: var(--muted); }
 .fact .src { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -114,11 +114,12 @@ th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #fafaf6; }
 td.n, th.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
-.pin-name { font: 600 14px var(--mono); white-space: nowrap; }
+.pin-name { font: 600 14px var(--mono); overflow-wrap: anywhere; min-width: 96px; }
 .pin-name.pwr { color: var(--pwr); }
 .pin-name.gnd { color: var(--gnd); }
 .pin-name.nc { color: var(--muted); }
-.pins td:nth-child(3) { font-family: var(--mono); color: var(--ink-2); white-space: nowrap; }
+.pins .type { font-family: var(--mono); color: var(--ink-2); min-width: 44px; }
+.pins .desc { overflow-wrap: anywhere; min-width: 150px; }
 
 a.pg { font: 500 11px var(--mono); color: var(--pcb); background: #eef5f0; padding: 1px 6px; border-radius: 4px; text-decoration: none; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 a.pg:hover { background: var(--pcb); color: #fff; }
@@ -139,11 +140,14 @@ mark { background: #f6e7a8; padding: 0 2px; border-radius: 2px; }
 footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px 16px 40px; }
 
 @media (max-width: 760px) {
-  .cols { grid-template-columns: 1fr; gap: 0; }
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .meta { text-align: left; }
   .toolbar .spacer { display: none; }
   th, td { padding: 6px 7px; }
   table { font-size: 13px; }
+  .limits td:first-child { min-width: 132px; }
+  .limits td.n { white-space: normal; min-width: 48px; }
+  .limits td:last-child, .limits th:last-child { padding-left: 0; }
 }
 
 /* ---------- print: the summary itself becomes the one-pager */
@@ -159,3 +163,11 @@ footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px
   th, td { padding: 3px 6px; }
   .cols { grid-template-columns: 1fr 1.15fr; }
 }
+
+/* ---------- symbols, conditions, package picker */
+.sym { font: 600 .93em var(--mono); margin-right: 4px; }
+.cond { font-size: 12.5px; color: var(--muted); }
+.pick { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--ink-2); max-width: 100%; }
+.pick select { font: 13px var(--mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); color: var(--ink); min-width: 0; max-width: 100%; }
+.pick select:focus-visible { outline: 2px solid var(--pcb); outline-offset: 1px; }
+.warn { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--gold); background: #fbf6e4; font-size: 13.5px; }
